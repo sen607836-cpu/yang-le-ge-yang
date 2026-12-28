@@ -1,0 +1,91 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>羊了个羊</title>
+<style>*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{font-family:"PingFang SC","Microsoft YaHei",sans-serif;background:linear-gradient(180deg,#cdeffd,#eefbe7 60%,#fff8dc);min-height:100vh;overflow:hidden;user-select:none}
+#top{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;color:#2c5f2d;font-weight:700}
+#top .t{font-size:24px}.pill{background:#fff9;border-radius:20px;padding:4px 12px;font-size:15px}
+#field{position:relative;margin:6px auto;width:min(96vw,440px);height:min(60vh,540px)}
+.tile{position:absolute;width:54px;height:54px;background:#fffef6;border:2px solid #e3d9b8;border-radius:12px;box-shadow:0 3px 0 #cfc294,0 5px 8px #0002;display:flex;align-items:center;justify-content:center;font-size:31px;cursor:pointer;transition:transform .15s,opacity .2s}
+.tile.dark{filter:brightness(.66) saturate(.55)}
+#tray{margin:4px auto;width:min(94vw,430px);height:64px;background:#ffffffd9;border:3px solid #8bc34a;border-radius:16px;display:flex;align-items:center;justify-content:space-evenly}
+.slot{width:50px;height:50px;border-radius:12px;background:#0001;display:flex;align-items:center;justify-content:center;font-size:29px}
+#msg{text-align:center;color:#2c5f2d;font-weight:700;min-height:26px}
+#btns{display:flex;gap:10px;justify-content:center;padding:8px}
+button{border:0;border-radius:22px;padding:11px 20px;font-size:16px;font-weight:700;background:#7cb342;color:#fff;box-shadow:0 3px 0 #558b2f;cursor:pointer}
+button.blue{background:#3d8bff;box-shadow:0 3px 0 #2563c4}
+#mask{position:fixed;inset:0;background:#0009;display:none;align-items:center;justify-content:center;z-index:9}
+#card{background:#fff;border-radius:22px;padding:28px;text-align:center;width:min(86vw,340px)}
+#card h2{font-size:32px;margin-bottom:8px}#card p{color:#555;margin-bottom:18px;line-height:1.6}</style></head><body>
+<div id="top"><div class="t">🐑 羊了个羊</div><div class="pill" id="info">第1关</div></div>
+<div id="field"></div><div id="msg">点牌进槽，3个相同消除，槽满7个就输</div>
+<div id="tray"></div>
+<div id="btns"><button class="blue" id="out">移出3张</button><button class="blue" id="shuffle">🔀 洗牌</button><button id="share">复制战绩</button></div>
+<div id="mask"><div id="card"><h2 id="mt"></h2><p id="mp"></p><button id="again">再来一局</button></div></div>
+<script>
+const ICONS=['🌿','🥕','🌽','🍎','🍓','🍇','🌻','🍄','🧀','🍰','⭐','🎈','🚗','⚽','🔑','☕'];
+const field=document.getElementById('field'),trayEl=document.getElementById('tray'),msg=document.getElementById('msg');
+let level=1,tiles=[],tray=[],over=false,outs=1,shuffles=1,cleared=0,side=[];
+let AC;function beep(f,d=.12,t='sine',v=.15){try{AC=AC||new(window.AudioContext||webkitAudioContext)();const o=AC.createOscillator(),g=AC.createGain();o.type=t;o.frequency.value=f;g.gain.setValueAtTime(v,AC.currentTime);g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+d);o.connect(g).connect(AC.destination);o.start();o.stop(AC.currentTime+d)}catch(e){}}
+function start(lv){
+ level=lv;tiles=[];tray=[];side=[];over=false;outs=1;shuffles=1;cleared=0;field.innerHTML='';
+ const W=field.clientWidth,H=field.clientHeight,hell=lv>=2;
+ const types=hell?14:6,groups=hell?42:12,layers=hell?7:3;
+ let pool=[];for(let g=0;g<groups;g++){const ic=ICONS[g%types];pool.push(ic,ic,ic)}
+ pool.sort(()=>Math.random()-.5);
+ pool.forEach((ic,i)=>{
+   const L=Math.floor(i/(pool.length/layers));
+   const m=hell?30:70;
+   const x=m+Math.random()*(W-54-m*2),y=10+Math.random()*(H-120);
+   addTile(ic,x,y,L);
+ });
+ // 两侧牌堆
+ for(let s=0;s<(hell?12:0);s++){const ic=ICONS[s%types];
+   addTile(ic,s%2?W-58:4,60+Math.floor(s/2)*26,20+s);}
+ render();
+ msg.textContent=hell?'第2关地狱模式：能过算你厉害 🐑':'第1关热身：随便点都能过';
+}
+function addTile(icon,x,y,L){
+ const el=document.createElement('div');el.className='tile';el.textContent=icon;
+ el.style.left=x+'px';el.style.top=y+'px';el.style.zIndex=L;
+ const t={icon,x,y,L,el,gone:false};el.onclick=()=>pick(t);field.appendChild(el);tiles.push(t);
+}
+function covered(t){return tiles.some(o=>!o.gone&&o.L>t.L&&Math.abs(o.x-t.x)<46&&Math.abs(o.y-t.y)<46)}
+function render(){
+ tiles.forEach(t=>{if(!t.gone)t.el.classList.toggle('dark',covered(t))});
+ trayEl.innerHTML='';for(let i=0;i<7;i++){const s=document.createElement('div');s.className='slot';s.textContent=tray[i]||'';trayEl.appendChild(s)}
+ const left=tiles.filter(t=>!t.gone).length;
+ document.getElementById('info').textContent='第'+level+'关 · 剩'+left+'张';
+}
+function pick(t){
+ if(over||t.gone)return;
+ if(covered(t)){msg.textContent='被压住了，先点上面的';beep(220,.1);return}
+ t.gone=true;t.el.style.opacity=0;t.el.style.pointerEvents='none';beep(620,.08);
+ let idx=tray.lastIndexOf(t.icon);if(idx>=0)tray.splice(idx+1,0,t.icon);else tray.push(t.icon);
+ if(tray.filter(x=>x===t.icon).length>=3){tray=tray.filter(x=>x!==t.icon);cleared++;
+   [660,880,1100].forEach((f,i)=>setTimeout(()=>beep(f,.14),i*70));msg.textContent='消掉一组！'}
+ render();
+ if(tray.length>=7)end(false);
+ else if(tiles.every(x=>x.gone))end(true);
+}
+function end(win){over=true;if(!win)beep(170,.5,'sawtooth',.12);
+ document.getElementById('mt').textContent=win?'🐑 加入羊群！':'😭 就差一点';
+ document.getElementById('mp').innerHTML=(win?'恭喜过关，你是天选之羊！':'槽位满了，羊群没你的位置')+'<br>第'+level+'关 · 消除'+cleared+'组';
+ const b=document.getElementById('again');b.textContent=win?'下一关':'再试一次';
+ document.getElementById('mask').style.display='flex';
+ b.onclick=()=>{document.getElementById('mask').style.display='none';start(win?level+1:level)};
+}
+document.getElementById('out').onclick=()=>{
+ if(over||outs<=0||tray.length<1){msg.textContent='移出道具用完了';return}
+ outs--;const moved=tray.splice(0,3);
+ moved.forEach((ic,i)=>addTile(ic,20+i*60,field.clientHeight-60,50+i));
+ render();msg.textContent='移出3张到下方，道具用完'};
+document.getElementById('shuffle').onclick=()=>{
+ if(over||shuffles<=0){msg.textContent='洗牌用完了';return}
+ shuffles--;const alive=tiles.filter(t=>!t.gone),icons=alive.map(t=>t.icon).sort(()=>Math.random()-.5);
+ alive.forEach((t,i)=>{t.icon=icons[i];t.el.textContent=icons[i]});render();msg.textContent='已洗牌，道具用完'};
+document.getElementById('share').onclick=async e=>{
+ const t='🐑羊了个羊 我打到第'+level+'关，消了'+cleared+'组！你能加入羊群吗？';
+ try{await navigator.clipboard.writeText(t);e.target.textContent='已复制 ✓'}catch(_){e.target.textContent=t}
+ setTimeout(()=>e.target.textContent='复制战绩',1600)};
+start(1);
+</script></body></html>
